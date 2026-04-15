@@ -1,0 +1,1 @@
+{application,ws_elixir_bot,[{modules,['Elixir.WsElixirBot.ApiClient','Elixir.WsElixirBot.Application','Elixir.WsElixirBot.Bot','Elixir.WsElixirBot.Notifications']},{optional_applications,[]},{applications,[kernel,stdlib,elixir,logger,httpoison,jason,dotenv]},{description,"ws_elixir_bot"},{registered,[]},{vsn,"0.1.0"},{mod,{'Elixir.WsElixirBot.Application',[]}}]}.
