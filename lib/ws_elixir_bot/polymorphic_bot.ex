@@ -399,44 +399,41 @@ defmodule WsElixirBot.PolymorphicBot do
         end
       end)
       |> Enum.concat(
-        Enum.map(state.trending_entities, fn entity ->
+        Enum.flat_map(state.trending_entities, fn entity ->
           stock_article = entity.article
-          results = []
 
-          result =
-            case ApiClient.find_stock(stock_article) do
-              {:ok, stock} ->
-                log("  🪙 CoinGecko match: #{stock["name"]} (#{stock_article})")
-                data = %{volume: 0, sentiment: 0.3, markets: ["coingecko"]}
-                build_candidate(stock, stock_article, entity.name, data, 1.2)
+          case ApiClient.find_stock(stock_article) do
+            {:ok, stock} ->
+              log("  🪙 CoinGecko match: #{stock["name"]} (#{stock_article})")
+              data = %{volume: 0, sentiment: 0.3, markets: ["coingecko"]}
 
-              _ ->
-                nil
-            end
+              case build_candidate(stock, stock_article, entity.name, data, 1.2) do
+                nil -> []
+                c -> [c]
+              end
 
-          if result, do: [result], else: []
+            _ ->
+              []
+          end
         end)
       )
       |> Enum.concat(
         Enum.map(state.cheap_stocks, fn cheap ->
           log("  💰 Cheap stock found: #{cheap.name} (#{cheap.article}) - #{cheap.buy_price} ku")
 
-          [
-            %{
-              entity: cheap.name,
-              article: cheap.article,
-              name: cheap.name,
-              volume: 0,
-              sentiment: 0.2,
-              buy_price: cheap.buy_price,
-              sell_price: cheap.sell_price,
-              holdings: 0,
-              score: cheap.score
-            }
-          ]
+          %{
+            entity: cheap.name,
+            article: cheap.article,
+            name: cheap.name,
+            volume: 0,
+            sentiment: 0.2,
+            buy_price: cheap.buy_price,
+            sell_price: cheap.sell_price,
+            holdings: 0,
+            score: cheap.score
+          }
         end)
       )
-      |> Enum.filter(&(&1 != nil))
       |> Enum.sort_by(& &1.score, :desc)
       |> Enum.take(10)
 

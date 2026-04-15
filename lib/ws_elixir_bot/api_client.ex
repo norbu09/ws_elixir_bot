@@ -90,10 +90,10 @@ defmodule WsElixirBot.ApiClient do
     case make_request(:post, url, state, body) do
       {:ok, response, new_state} ->
         case response do
-          %{status_code: 200, body: %{"token" => token}} ->
+          %{status_code: 200, body: %{"success" => true, "token" => token}} ->
             {:reply, {:ok, token}, %{new_state | auth_token: token}}
 
-          %{status_code: 200, body: %{"success" => true, "token" => token}} ->
+          %{status_code: 200, body: %{"token" => token}} ->
             {:reply, {:ok, token}, %{new_state | auth_token: token}}
 
           %{status_code: 422, body: %{"message" => msg}} ->
@@ -108,7 +108,7 @@ defmodule WsElixirBot.ApiClient do
     end
   end
 
-  def handle_call(:get_balance, _from, state) do
+  def handle_call(:get_balance, from, state) do
     url = state.host <> "api/v1/balance"
 
     case throttled_request(:get, url, state, nil) do
@@ -117,30 +117,33 @@ defmodule WsElixirBot.ApiClient do
 
       {:rate_limited, retry_after, new_state} ->
         Process.sleep(retry_after * 1000)
-        handle_call(:get_balance, _from, new_state)
+        handle_call(:get_balance, from, new_state)
 
       {:error, error, new_state} ->
         {:reply, {:error, error}, new_state}
     end
   end
 
-  def handle_call({:get_stock_price, stock_article}, _from, state) do
+  def handle_call({:get_stock_price, stock_article}, from, state) do
     url = state.host <> "api/v1/stock/#{stock_article}/price"
 
     case throttled_request(:get, url, state, nil) do
       {:ok, %{status_code: 200, body: body}, new_state} ->
         {:reply, {:ok, body}, new_state}
 
+      {:ok, %{status_code: 404}, new_state} ->
+        {:reply, {:error, :not_found}, new_state}
+
       {:rate_limited, retry_after, new_state} ->
         Process.sleep(retry_after * 1000)
-        handle_call({:get_stock_price, stock_article}, _from, new_state)
+        handle_call({:get_stock_price, stock_article}, from, new_state)
 
       {:error, error, new_state} ->
         {:reply, {:error, error}, new_state}
     end
   end
 
-  def handle_call({:get_stock_details, stock_article, params}, _from, state) do
+  def handle_call({:get_stock_details, stock_article, params}, from, state) do
     url =
       case params do
         [] -> state.host <> "api/v1/stock/#{stock_article}"
@@ -151,16 +154,19 @@ defmodule WsElixirBot.ApiClient do
       {:ok, %{status_code: 200, body: body}, new_state} ->
         {:reply, {:ok, body}, new_state}
 
+      {:ok, %{status_code: 404}, new_state} ->
+        {:reply, {:error, :not_found}, new_state}
+
       {:rate_limited, retry_after, new_state} ->
         Process.sleep(retry_after * 1000)
-        handle_call({:get_stock_details, stock_article, params}, _from, new_state)
+        handle_call({:get_stock_details, stock_article, params}, from, new_state)
 
       {:error, error, new_state} ->
         {:reply, {:error, error}, new_state}
     end
   end
 
-  def handle_call({:buy_stock, stock_article, quantity}, _from, state) do
+  def handle_call({:buy_stock, stock_article, quantity}, from, state) do
     url = state.host <> "api/v1/stock/#{stock_article}/buy"
     body = %{quantity: quantity}
 
@@ -179,14 +185,14 @@ defmodule WsElixirBot.ApiClient do
 
       {:rate_limited, retry_after, new_state} ->
         Process.sleep(retry_after * 1000)
-        handle_call({:buy_stock, stock_article, quantity}, _from, new_state)
+        handle_call({:buy_stock, stock_article, quantity}, from, new_state)
 
       {:error, error, new_state} ->
         {:reply, {:error, error}, new_state}
     end
   end
 
-  def handle_call({:sell_stock, stock_article, quantity}, _from, state) do
+  def handle_call({:sell_stock, stock_article, quantity}, from, state) do
     url = state.host <> "api/v1/stock/#{stock_article}/sell"
     body = %{quantity: quantity}
 
@@ -205,14 +211,14 @@ defmodule WsElixirBot.ApiClient do
 
       {:rate_limited, retry_after, new_state} ->
         Process.sleep(retry_after * 1000)
-        handle_call({:sell_stock, stock_article, quantity}, _from, new_state)
+        handle_call({:sell_stock, stock_article, quantity}, from, new_state)
 
       {:error, error, new_state} ->
         {:reply, {:error, error}, new_state}
     end
   end
 
-  def handle_call({:list_stocks, cursor, search}, _from, state) do
+  def handle_call({:list_stocks, cursor, search}, from, state) do
     url =
       ["api/v1/stock"]
       |> then(fn base ->
@@ -232,23 +238,26 @@ defmodule WsElixirBot.ApiClient do
 
       {:rate_limited, retry_after, new_state} ->
         Process.sleep(retry_after * 1000)
-        handle_call({:list_stocks, cursor, search}, _from, new_state)
+        handle_call({:list_stocks, cursor, search}, from, new_state)
 
       {:error, error, new_state} ->
         {:reply, {:error, error}, new_state}
     end
   end
 
-  def handle_call({:find_stock, article}, _from, state) do
+  def handle_call({:find_stock, article}, from, state) do
     url = "api/v1/stock/#{article}"
 
     case throttled_request(:get, state.host <> url, state, nil) do
       {:ok, %{status_code: 200, body: body}, new_state} ->
         {:reply, {:ok, body}, new_state}
 
+      {:ok, %{status_code: 404}, new_state} ->
+        {:reply, {:error, :not_found}, new_state}
+
       {:rate_limited, retry_after, new_state} ->
         Process.sleep(retry_after * 1000)
-        handle_call({:find_stock, article}, _from, new_state)
+        handle_call({:find_stock, article}, from, new_state)
 
       {:error, error, new_state} ->
         {:reply, {:error, error}, new_state}
@@ -272,16 +281,16 @@ defmodule WsElixirBot.ApiClient do
     state = enforce_rate_limit(state)
 
     case make_request(method, url, state, body) do
-      {:ok, %{status_code: 429, headers: headers} = response, new_state} ->
+      {:ok, %{status_code: 429, headers: headers}, new_state} ->
         retry_after = get_retry_after(headers)
         log("Rate limited by server, waiting #{retry_after}s...")
         {:rate_limited, retry_after, new_state}
 
-      {:ok, %{status_code: 429} = response, new_state} ->
+      {:ok, %{status_code: 429}, new_state} ->
         {:rate_limited, 32, new_state}
 
-      {:ok, response, new_state} ->
-        {:ok, response, new_state}
+      {:ok, resp, new_state} ->
+        {:ok, resp, new_state}
 
       {:error, error, new_state} ->
         {:error, error, new_state}
